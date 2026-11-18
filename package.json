@@ -1,0 +1,88 @@
+{
+  "name": "crit",
+  "version": "1.0.0",
+  "description": "Inline plan, diff, and live-app review integration for Crit in OpenChamber",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bunx openchamber-guest-bundle --node service/main.ts service/main.js && bunx openchamber-guest-bundle background/main.ts background/main.js && bunx openchamber-guest-bundle panel/main.ts panel/main.js",
+    "check": "bunx openchamber-guest-check",
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test"
+  },
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": {
+      "openchamber": ">=2.7.1"
+    },
+    "id": "crit",
+    "name": "Crit",
+    "icon": "icon.svg",
+    "contributes": {
+      "panel": {
+        "entry": "panel/index.html"
+      },
+      "attach": "dialog",
+      "capabilities": ["prompt"],
+      "background": {
+        "entry": "background/index.html"
+      },
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host",
+        "keepRunning": true,
+        "permissions": {
+          "exec": ["crit", "git"]
+        }
+      },
+      "statusSection": {
+        "source": {
+          "path": "/status",
+          "interval": 3000
+        },
+        "title": "Crit",
+        "defaultExpanded": true,
+        "requiresProject": true
+      },
+      "actions": [
+        {
+          "id": "review-file",
+          "label": "Review in Crit",
+          "icon": "chat-check",
+          "where": "file",
+          "mode": "background"
+        },
+        {
+          "id": "comment-diff",
+          "label": "Comment in Crit",
+          "icon": "chat-new",
+          "where": "diff",
+          "mode": "open"
+        },
+        {
+          "id": "generate-story",
+          "label": "Generate Crit story",
+          "icon": "book-open",
+          "where": "session",
+          "mode": "background"
+        }
+      ],
+      "mentions": {
+        "label": "Crit"
+      },
+      "instructions": true,
+      "marks": true
+    }
+  },
+  "dependencies": {
+    "@openchamber/sdk": "2.7.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
+}
