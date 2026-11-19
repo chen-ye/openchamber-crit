@@ -1,53 +1,83 @@
-# Crit for OpenChamber
+# Crit extension for OpenChamber
 
-Inline plan, diff, file, and session review integration for [Crit](https://github.com/tomasz-tomczyk/crit) in OpenChamber (`@openchamber/sdk` API v1, `openchamber >= 2.7.1`).
+Connects [Crit](https://github.com/tomasz-tomczyk/crit) to OpenChamber for reviewing plans, files, HTML previews, and diffs with live Work Status controls, `@Crit` mentions, sidebar branch marks, and session instructions.
 
-## Prerequisites
+## Setup
+
+### Prerequisites
 
 - **OpenChamber** `>= 2.7.1`
-- **`crit` CLI** installed and available on `PATH` (for starting/resuming daemons, inspecting status, commenting, and syncing PR/MR threads)
-- **`git`** available on `PATH` (for VCS status and PR/MR pull/push actions)
-- **Bun** (for building, checking, typechecking, and running tests locally)
+- **`crit` CLI** installed on your `PATH` (for starting and resuming review daemons, commenting, and syncing PR/MR threads)
+- **`git`** installed on your `PATH` (for repository status and PR/MR pull)
 
-## Extension Surfaces
+### Enable in OpenChamber
 
-The extension manifest in `package.json` declares the following OpenChamber contributions:
+1. Open **Settings → Extensions** in OpenChamber.
+2. Add or enable **Crit** and approve its permissions to run `crit` and `git`.
 
-- **Host Service (`service/main.ts` -> `service/main.js`)**
-  - Runs on the host (`runtime: "host"`, `keepRunning: true`) with `exec` permissions for `crit` and `git`.
-  - Watches `~/.crit/reviews` and `~/.crit/sessions` (plus periodic reconciliation) to keep OpenChamber instructions and sidebar/branch **marks** up to date (`contributes.instructions`, `contributes.marks`).
-  - Exposes `/health`, `/status`, `/mentions/search`, `/mentions/resolve`, `/state`, and `/action/*` endpoints (`prefs`, `review-file`, `comment`, `resume`, `stop`, `pull`, `push`, `start`).
-- **Status Section (`GET/POST /status`)**
-  - Displays active branch, round, daemon port chip, open/resolved comment counts, top unresolved comment previews, network exposure toggle (`CRIT_ALLOW_UNAUTHENTICATED_NETWORK=1`), and controls (`Start`/`Stop`, `Clear`, `Refresh`, `Pull PR/MR`).
-- **Panel & Diff Dialog (`panel/index.html`, `panel/main.ts`)**
-  - **Comments tab**: Browse open/resolved comments for the current project, inspect quotes/replies, reply in Crit, and attach single or all open comments to chat.
-  - **Add tab**: Create general, file-level, or line/range comments via `crit comment`.
-  - **Reviews tab**: Toggle unauthenticated network exposure and resume or open stored Crit review sessions across projects (`crit resume --list`).
-  - **Diff comment dialog** (`attach: "dialog"`): Triggered from the `comment-diff` action on diff lines to add inline Crit comments directly from OpenChamber diffs.
-- **Background Runner (`background/index.html`, `background/main.ts`)**
-  - Handles background actions without opening the panel:
-    - `review-file` (`where: "file"`): Starts `crit --no-open <path>` (or `crit preview --no-open <path>` for `.html`/`.htm` files) and opens/toasts the resulting URL.
-    - `generate-story` (`where: "session"`, `capabilities: ["prompt"]`): Sends or composes a `$crit-story` prompt in the active chat session.
-- **Mentions (`contributes.mentions`)**
-  - Searches active project comments and stored Crit reviews (`/mentions/search`) and resolves selected mentions into Markdown context for chat (`/mentions/resolve`).
+### Optional network exposure
+
+If `~/.crit.config.json` sets `host` or `public_url` without authentication, enable **Allow unauthenticated network** in the **Crit** panel (**Reviews** tab) or the **Work Status** section. This passes `CRIT_ALLOW_UNAUTHENTICATED_NETWORK=1` when starting or resuming Crit.
+
+## Using Crit in OpenChamber
+
+### Crit panel
+
+The **Crit** panel manages reviews for the active project and across stored Crit sessions:
+
+- **Header**: Shows the current branch, project path, and status badge (`Round N · Live`, `Round N`, or `Idle`), along with **Start Review** (or **Open UI** and **Stop** when running), **Generate Story**, and **Refresh**.
+- **Comments tab**: Browse open comments (or toggle **Show resolved**), click **Attach `<N>` open** to attach every unresolved comment to chat, or select a comment to inspect its location, quoted snippet, body, and replies, **Attach to Chat**, or write and click **Send Reply**.
+- **Add tab**: Create a general review comment, file comment, or line/range comment (`42` or `42-48`) with **Add Comment**.
+- **Reviews tab**: Toggle **Allow unauthenticated network** and inspect stored Crit reviews across projects (`crit resume --list`), with **Open UI** for running reviews or **Resume** for stopped ones.
+
+### File, diff, and session actions
+
+- **Files (`Review in Crit`)**: Starts `crit --no-open <path>` (or `crit preview --no-open <path>` for `.html` and `.htm` files) and opens or copies the resulting review URL.
+- **Diff lines (`Comment in Crit`)**: Opens a **Comment in Crit** dialog showing `Base` or `Head` and `<path>:<lines>` so you can submit an inline comment directly from an OpenChamber diff.
+- **Sessions (`Generate Crit story`)**: Sends (or places into the composer if the session is busy) a `$crit-story` prompt to generate and open a Crit story for the current changes.
+
+### Work Status panel
+
+The **Crit** section in Work Status shows live state for the active project:
+
+- **Branch / Daemon row**: Active branch, `Round N` or `Idle` badge, clickable port chip (`:<port>`) to open the Crit UI, and **Start** or **Stop**.
+- **Comments row**: Open and resolved counts with a **Clear** button (prompts for confirmation before clearing comments).
+- **Open comment previews**: Up to 5 unresolved comments with location and snippet (and a note when more are open).
+- **Network exposure row**: Shows `Loopback only` or `Allowed (unauthenticated)` with the **Allow unauthenticated network** switch.
+- **Controls**: **Refresh** and (in Git repositories) **Pull PR/MR**.
+
+### `@Crit` mentions
+
+Type `@` in the chat composer and choose **Crit** to search and attach review context:
+
+- **All unresolved Crit comments** for the active branch
+- **Individual open comments** from the active review
+- **Stored Crit reviews** across projects (up to 20 results total)
+
+### Sidebar marks and session instructions
+
+- **Marks**: Watches `~/.crit/reviews/` and `~/.crit/sessions/` (and reconciles every 20 seconds) to show branch badges for open Crit comment counts and running Crit daemons.
+- **Session instructions**: When the active project has unresolved Crit comments, adds a short summary of the branch, round, and open comment count along with `crit comments --json` and `crit comment --reply-to <id>` usage guidance.
+
+### How the pieces fit together
+
+```text
+  Crit panel / File & Diff actions / Work Status
+        │  Start, Stop, Comment, Reply, Pull PR/MR, Clear
+        ▼
+    crit CLI  ◀──▶  ~/.crit/reviews/ & ~/.crit/sessions/
+                            │
+        ┌───────────────────┼───────────────────┐
+        ▼                   ▼                   ▼
+  @Crit mentions     Sidebar marks     Session instructions
+  (@ menu)           (branch badges)   (open comment count)
+```
 
 ## Development
 
 ```bash
-bun install
 bun run build
-bun run typecheck
 bun run check
+bun run typecheck
 bun test
 ```
-
-## Project Layout
-
-- `package.json` — Extension manifest (`openchamber`) and Bun scripts
-- `service/main.ts` — Host HTTP service, mark/instruction sync, and Crit action handlers
-- `src/crit-cli.ts` — Crit CLI wrappers, `review.json` / `resume --list` parsers, status/mention/mark formatters
-- `src/prompts.ts` — `$crit-story` prompt builder
-- `src/types.ts` — Shared TypeScript types for Crit CLI and extension state
-- `panel/` — Sidebar panel and diff-comment dialog UI
-- `background/` — Background action handler (`review-file`, `generate-story`)
-- `test/crit.test.ts` — Unit and service handler tests
