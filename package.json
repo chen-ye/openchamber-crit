@@ -18,7 +18,7 @@
     },
     "id": "crit",
     "name": "Crit",
-    "icon": "icon.svg",
+    "icon": "chat-thread",
     "contributes": {
       "panel": {
         "entry": "panel/index.html",
