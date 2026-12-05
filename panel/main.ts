@@ -65,6 +65,37 @@ const formatDiffItemTarget = (item: GuestDiffItem): string => {
   return `${item.path}:${item.startLine}${end}`;
 };
 
+const isLoopbackUrl = (rawUrl: string): boolean => {
+  try {
+    const { hostname } = new URL(rawUrl);
+    const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+    return (
+      normalized === 'localhost' ||
+      normalized === '127.0.0.1' ||
+      normalized === '::1' ||
+      normalized === '0.0.0.0' ||
+      normalized === '::' ||
+      normalized.endsWith('.localhost')
+    );
+  } catch {
+    return false;
+  }
+};
+
+const isPhoneHostOnlyUrl = (rawUrl: string | null | undefined): boolean =>
+  Boolean(rawUrl && ctx?.device?.formFactor === 'phone' && isLoopbackUrl(rawUrl));
+
+const openCritUiUrl = async (rawUrl: string): Promise<void> => {
+  if (isPhoneHostOnlyUrl(rawUrl)) {
+    await host.toast({
+      kind: 'info',
+      message: `Crit UI (${rawUrl}) is host-only (loopback). Configure host/public_url in ~/.crit.config.json to open it on your phone.`,
+    });
+    return;
+  }
+  await host.openUrl(rawUrl);
+};
+
 const isDiffCommentDialog = (ready: HostReadyContext | null): ready is HostReadyContext & { item: GuestDiffItem } =>
   Boolean(ready && ready.item && ready.item.kind === 'diff');
 
@@ -312,13 +343,14 @@ const renderPanel = () => {
   actionsRow.className = 'cr-actions';
 
   if (project?.daemonRunning && project.daemonUrl) {
+    const hostOnly = isPhoneHostOnlyUrl(project.daemonUrl);
     const openBtn = document.createElement('span');
     mountButton(openBtn, {
-      label: 'Open UI',
+      label: hostOnly ? 'Host-only UI' : 'Open UI',
       size: 'sm',
-      variant: 'default',
+      variant: hostOnly ? 'outline' : 'default',
       onClick: () => {
-        void host.openUrl(project.daemonUrl!);
+        void openCritUiUrl(project.daemonUrl!);
       },
     });
     actionsRow.appendChild(openBtn);
@@ -361,14 +393,20 @@ const renderPanel = () => {
         render();
         void callService<{ ok: boolean; url?: string | null }>('/action/start', { directory })
           .then(async (res) => {
-            if (res.url) {
+            const hostOnly = isPhoneHostOnlyUrl(res.url);
+            if (res.url && !hostOnly) {
               try {
                 await host.openUrl(res.url);
               } catch {
                 // ignore
               }
             }
-            await host.toast({ kind: 'success', message: 'Crit review started.' });
+            await host.toast({
+              kind: 'success',
+              message: hostOnly
+                ? 'Crit review started on host (UI is localhost-only).'
+                : 'Crit review started.',
+            });
             await loadState();
           })
           .catch((err) => {
@@ -839,13 +877,14 @@ const renderStoredReviewCard = (rev: StoredReviewSummary): HTMLElement => {
   btns.className = 'cr-actions';
 
   if (rev.running && rev.url) {
+    const hostOnly = isPhoneHostOnlyUrl(rev.url);
     const openSlot = document.createElement('span');
     mountButton(openSlot, {
-      label: 'Open UI',
+      label: hostOnly ? 'Host-only UI' : 'Open UI',
       size: 'xs',
-      variant: 'default',
+      variant: hostOnly ? 'outline' : 'default',
       onClick: () => {
-        void host.openUrl(rev.url!);
+        void openCritUiUrl(rev.url!);
       },
     });
     btns.appendChild(openSlot);
@@ -864,14 +903,20 @@ const renderStoredReviewCard = (rev: StoredReviewSummary): HTMLElement => {
           directory: rev.directory,
         })
           .then(async (res) => {
-            if (res.url) {
+            const hostOnly = isPhoneHostOnlyUrl(res.url);
+            if (res.url && !hostOnly) {
               try {
                 await host.openUrl(res.url);
               } catch {
                 // ignore
               }
             }
-            await host.toast({ kind: 'success', message: `Resumed Crit review ${rev.id}.` });
+            await host.toast({
+              kind: 'success',
+              message: hostOnly
+                ? `Resumed Crit review ${rev.id} on host (UI is localhost-only).`
+                : `Resumed Crit review ${rev.id}.`,
+            });
             await loadState();
           })
           .catch((err) => {

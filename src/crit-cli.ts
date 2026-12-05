@@ -29,6 +29,36 @@ const ANSI_RE = /\x1b\[[0-9;]*[A-Za-z]/g;
 
 export const stripAnsi = (value: string): string => value.replace(ANSI_RE, '');
 
+const isLoopbackHost = (host: string): boolean => {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return (
+    normalized === '' ||
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '0.0.0.0' ||
+    normalized === '::' ||
+    normalized.endsWith('.localhost')
+  );
+};
+
+export const isLoopbackUrl = (rawUrl: string): boolean => {
+  try {
+    return isLoopbackHost(new URL(rawUrl).hostname);
+  } catch {
+    return false;
+  }
+};
+
+export const buildDaemonUrl = (port: number | null | undefined, host?: string | null): string | null => {
+  if (!port) return null;
+  if (host && !isLoopbackHost(host)) {
+    const cleanHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+    return `http://${cleanHost}:${port}`;
+  }
+  return `http://localhost:${port}`;
+};
+
 export const truncate = (value: string, max: number): string => {
   const clean = value.replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
@@ -169,7 +199,7 @@ export const parseResumeList = (
       reviewFile,
       running: Boolean(runningSession),
       port,
-      url: port ? `http://localhost:${port}` : null,
+      url: buildDaemonUrl(port, runningSession?.host),
     });
   }
 
@@ -633,8 +663,12 @@ export const resolveCritProjectState = async (
   const runningSession = statusJson.sessions?.[0] ?? null;
   const daemonRunning = Boolean(statusJson.daemon?.running);
   const daemonPort = statusJson.daemon?.port ?? runningSession?.port ?? null;
-  const daemonUrl = daemonRunning && daemonPort ? `http://localhost:${daemonPort}` : null;
   const sessionId = runningSession?.id ?? null;
+  const sessionFile =
+    daemonRunning && sessionId
+      ? readRunningSessions().find((s) => path.basename(s.review_path || '') === sessionId)
+      : undefined;
+  const daemonUrl = daemonRunning ? buildDaemonUrl(daemonPort, sessionFile?.host) : null;
   const reviewFile = statusJson.review_file || runningSession?.review_file || '';
   const reviewFileExists = Boolean(statusJson.review_file_exists || (reviewFile && fs.existsSync(reviewFile)));
 
@@ -743,9 +777,12 @@ export const startCritProcess = async (
         : undefined;
       const portMatch = /:(\d+)/.exec(rawUrl);
       const port = matchedSession?.port ?? (portMatch ? Number(portMatch[1]) : null);
+      const resolvedUrl = isLoopbackUrl(rawUrl)
+        ? buildDaemonUrl(port, matchedSession?.host) ?? rawUrl
+        : rawUrl;
       return {
         ok: true,
-        url: port ? `http://localhost:${port}` : rawUrl,
+        url: resolvedUrl,
         sessionId,
         port,
       };

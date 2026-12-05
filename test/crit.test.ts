@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { guestStatusViewSchema } from '@openchamber/sdk/schemas';
 import {
+  buildDaemonUrl,
   buildDesiredMarks,
   buildGenerateStoryPrompt,
   formatCommentsMarkdown,
@@ -11,6 +12,7 @@ import {
   formatInstructions,
   formatMentionItems,
   formatStatusView,
+  isLoopbackUrl,
   parseResumeList,
   parseReviewFile,
 } from '../src/crit-cli.ts';
@@ -273,6 +275,19 @@ describe('formatters', () => {
     const withNet = buildGenerateStoryPrompt({ allowUnauthenticatedNetwork: true });
     expect(withNet).toContain('$crit-story');
     expect(withNet).toContain('CRIT_ALLOW_UNAUTHENTICATED_NETWORK=1');
+  });
+  test('isLoopbackUrl and buildDaemonUrl distinguish host-only loopback from LAN/public hosts', () => {
+    expect(isLoopbackUrl('http://localhost:45123')).toBe(true);
+    expect(isLoopbackUrl('http://127.0.0.1:45123')).toBe(true);
+    expect(isLoopbackUrl('http://[::1]:45123')).toBe(true);
+    expect(isLoopbackUrl('http://192.168.1.25:45123')).toBe(false);
+    expect(isLoopbackUrl('https://crit.tailnet.ts.net')).toBe(false);
+
+    expect(buildDaemonUrl(45123, '127.0.0.1')).toBe('http://localhost:45123');
+    expect(buildDaemonUrl(45123, '0.0.0.0')).toBe('http://localhost:45123');
+    expect(buildDaemonUrl(45123, '192.168.1.25')).toBe('http://192.168.1.25:45123');
+    expect(buildDaemonUrl(45123, 'crit.tailnet.ts.net')).toBe('http://crit.tailnet.ts.net:45123');
+    expect(buildDaemonUrl(null, '192.168.1.25')).toBeNull();
   });
 });
 
